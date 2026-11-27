@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>FocusBuddy</title>
+<style>
+:root{--bg:#e9fbf6;--ink:#10353a;--panel:#ffffff;--accent:#12b5a2;--warm:#ffb938;--mute:#5d7f84;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0d2226;--ink:#e6fbf7;--panel:#153238;--accent:#2fd6c2;--warm:#ffc965;--mute:#8fb4b8;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0d2226;--ink:#e6fbf7;--panel:#153238;--accent:#2fd6c2;--warm:#ffc965;--mute:#8fb4b8;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:"Trebuchet MS","Segoe UI",sans-serif;min-height:100%;padding:16px;display:flex;flex-direction:column;align-items:center;gap:14px}
+main{width:100%;max-width:460px;display:flex;flex-direction:column;gap:14px}
+h1{margin:0;font-size:2rem}
+.sub{margin:2px 0 0;color:var(--mute)}
+section{background:var(--panel);border-radius:22px;padding:18px}
+h2{margin:0 0 10px;font-size:1.1rem}
+.ring{position:relative;width:200px;height:200px;margin:0 auto}
+svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ring .t{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.ring b{font-size:2.8rem;font-variant-numeric:tabular-nums}
+.ring span{color:var(--mute)}
+.row{display:flex;gap:8px;justify-content:center;margin-top:12px;flex-wrap:wrap}
+button{font:inherit;font-weight:700;border:0;border-radius:999px;padding:10px 20px;cursor:pointer;background:var(--accent);color:#06312c}
+button.alt{background:transparent;color:var(--ink);border:2px solid var(--mute)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--warm);outline-offset:2px}
+.set{display:flex;flex-direction:column;gap:4px;font-size:.8rem;font-weight:700;color:var(--mute)}
+.set input{width:110px;font:inherit;padding:8px 10px;border-radius:12px;border:2px solid var(--mute);background:var(--bg);color:var(--ink)}
+.stats{display:flex;gap:10px}
+.stats div{flex:1;text-align:center}
+.stats b{display:block;font-size:1.6rem;color:var(--accent)}
+form{display:flex;gap:8px}
+input[type=text]{flex:1;min-width:0;font:inherit;padding:10px 14px;border-radius:999px;border:2px solid var(--mute);background:var(--bg);color:var(--ink)}
+ul{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+li{display:flex;align-items:center;gap:10px;padding:8px 4px}
+li label{flex:1;word-break:break-word}
+li.done label{text-decoration:line-through;color:var(--mute)}
+li button{padding:4px 10px;background:transparent;color:var(--mute);font-size:1.1rem}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent)}
+.empty{color:var(--mute);margin:8px 0 0}
+#note{text-align:center;color:var(--mute);min-height:1.2em;margin:0}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>FocusBuddy</h1>
+<p class="sub">Pick your focus and break minutes, then repeat.</p>
+</header>
+
+<section aria-label="Timer">
+<div class="ring">
+<svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" fill="none" stroke="var(--bg)" stroke-width="10"/><circle id="arc" cx="60" cy="60" r="52" fill="none" stroke="var(--accent)" stroke-width="10" stroke-linecap="round" stroke-dasharray="326.7" stroke-dashoffset="0"/></svg>
+<div class="t"><b id="time">25:00</b><span id="mode">Focus time</span></div>
+</div>
+<div class="row"><button id="start">Start</button><button class="alt" id="skip">Skip</button><button class="alt" id="reset">Reset</button></div>
+<div class="row"><label class="set">Focus minutes<input type="number" id="fm" min="1" max="180" value="25" inputmode="numeric"></label><label class="set">Break minutes<input type="number" id="bm" min="1" max="60" value="5" inputmode="numeric"></label></div>
+</section>
+
+<section aria-label="Progress">
+<div class="stats"><div><b id="today">0</b>sessions today</div><div><b id="streak">0</b>day streak</div><div><b id="total">0</b>total</div></div>
+</section>
+
+<section aria-label="Homework list">
+<h2>Homework list</h2>
+<form id="f"><input type="text" id="in" placeholder="Add a task, like math page 42" maxlength="80" aria-label="New task"><button type="submit">Add</button></form>
+<ul id="list"></ul>
+<p class="empty" id="empty">Nothing here yet. Add your first task.</p>
+</section>
+
+<button id="share">Share FocusBuddy with a friend</button>
+<p id="note"></p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const L={focus:25*60,rest:5*60};
+let S={tasks:[],total:0,days:{}};
+try{S=Object.assign(S,JSON.parse(localStorage.getItem('fb')||'{}'))}catch(e){}
+if(S.cfg){L.focus=S.cfg.f*60;L.rest=S.cfg.b*60}
+function save(){try{localStorage.setItem('fb',JSON.stringify(S))}catch(e){}}
+const dayKey=(d=new Date())=>d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();
+let mode='focus',left=L.focus,run=false,endAt=0,tick=null;
+function fmt(s){return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}
+function draw(){$('time').textContent=fmt(Math.max(0,Math.ceil(left)));$('mode').textContent=mode==='focus'?'Focus time':'Break time';
+$('arc').style.strokeDashoffset=326.7*(1-left/L[mode]);$('arc').style.stroke=mode==='focus'?'var(--accent)':'var(--warm)';
+$('start').textContent=run?'Pause':'Start';document.title=run?fmt(Math.ceil(left))+' FocusBuddy':'FocusBuddy'}
+function stats(){const t=S.days[dayKey()]||0;$('today').textContent=t;$('total').textContent=S.total;
+let n=0,d=new Date();if(!S.days[dayKey(d)])d.setDate(d.getDate()-1);while(S.days[dayKey(d)]){n++;d.setDate(d.getDate()-1)}$('streak').textContent=n}
+function switchMode(){if(mode==='focus'){S.total++;S.days[dayKey()]=(S.days[dayKey()]||0)+1;save();stats();mode='rest';$('note').textContent='Nice work! Take a 5 minute break.'}
+else{mode='focus';$('note').textContent='Break over. Ready for the next round?'}
+left=L[mode];run=false;clearInterval(tick);try{navigator.vibrate&&navigator.vibrate(300)}catch(e){}draw()}
+function frame(){left=(endAt-Date.now())/1000;if(left<=0){switchMode();return}draw()}
+$('start').onclick=()=>{if(run){run=false;clearInterval(tick)}else{run=true;endAt=Date.now()+left*1000;tick=setInterval(frame,250)}draw()};
+$('skip').onclick=()=>{clearInterval(tick);run=false;mode=mode==='focus'?'rest':'focus';left=L[mode];draw()};
+$('reset').onclick=()=>{clearInterval(tick);run=false;left=L[mode];draw()};
+function tasks(){const ul=$('list');ul.innerHTML='';$('empty').style.display=S.tasks.length?'none':'block';
+S.tasks.forEach((t,i)=>{const li=document.createElement('li');li.className=t.d?'done':'';
+const c=document.createElement('input');c.type='checkbox';c.checked=t.d;c.id='t'+i;c.onchange=()=>{t.d=c.checked;save();tasks()};
+const lb=document.createElement('label');lb.htmlFor=c.id;lb.textContent=t.t;
+const x=document.createElement('button');x.textContent='\u00d7';x.setAttribute('aria-label','Delete task');x.onclick=()=>{S.tasks.splice(i,1);save();tasks()};
+li.append(c,lb,x);ul.appendChild(li)})}
+$('f').onsubmit=e=>{e.preventDefault();const v=$('in').value.trim();if(!v)return;S.tasks.push({t:v,d:false});$('in').value='';save();tasks()};
+$('share').onclick=async()=>{const url=location.href,msg='Try FocusBuddy, a free study timer and homework list';
+try{if(navigator.share){await navigator.share({title:'FocusBuddy',text:msg,url});return}}catch(e){}
+try{await navigator.clipboard.writeText(url);$('note').textContent='Link copied. Send it to a friend!'}catch(e){$('note').textContent='Copy the link from your address bar and send it to a friend.'}};
+$('fm').value=L.focus/60;$('bm').value=L.rest/60;
+function cfg(){const f=Math.max(1,Math.min(180,+$('fm').value||25)),b=Math.max(1,Math.min(60,+$('bm').value||5));L.focus=f*60;L.rest=b*60;S.cfg={f,b};save();if(!run){left=L[mode];draw()}}
+$('fm').addEventListener('change',cfg);$('bm').addEventListener('change',cfg);
+draw();stats();tasks();
+</script>
+</body>
+</html>
